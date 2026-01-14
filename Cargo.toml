@@ -1,0 +1,8 @@
+[package]
+name = "lolibaso-inject"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+frunk = "0.4.4"
+teloc = "0.2.0"
