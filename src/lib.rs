@@ -3,6 +3,8 @@ use frunk::{HCons, hlist::Selector};
 mod container;
 mod provider;
 mod provider2;
+mod provider3;
+mod provider4;
 
 pub trait Injectable<C, SelfIndex, DepIndex> {
     fn build(context: &mut C) -> Self;

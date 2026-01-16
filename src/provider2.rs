@@ -1,11 +1,11 @@
-use std::marker::PhantomData;
+use std::{cell::OnceCell, marker::PhantomData};
 
 use frunk::{
     HCons, HNil,
-    hlist::{HList, Plucker, Sculptor},
+    hlist::{HList, Plucker, Sculptor, Selector},
 };
 
-pub trait Resolver<T, Infer> {
+pub trait Resolver<T, Infer, Conts> {
     fn resolve(self) -> T;
 }
 
@@ -36,7 +36,7 @@ pub trait Dependency {
 
 struct Transient;
 
-impl<T, Index, Parent, Conts> Resolver<T, Index> for ServiceProvider<Parent, Conts>
+impl<T, Index, Parent, Conts> Resolver<T, Index, Transient> for ServiceProvider<Parent, Conts>
 where
     T: Dependency,
     Self: GetDependencies<T::Deps, Index>,
@@ -48,23 +48,45 @@ where
     }
 }
 
-// struct Instance<T>(T);
+struct Instance<T>(T);
 
-// impl<T, Index, Parent, Conts> Resolver<T, Index, Instance<T>> for ServiceProvider<Parent, Conts>
-// where
-//     Conts: Plucker<Instance<T>, Index>,
-// {
-//     fn resolve(self) -> T {
-//         let (t, _) = self.containers.pluck();
-//         t.0
-//     }
-// }
+impl<T, Index, Parent, Conts> Resolver<T, Index, Instance<T>> for ServiceProvider<Parent, Conts>
+where
+    Conts: Plucker<Instance<T>, Index>,
+{
+    fn resolve(self) -> T {
+        let (t, _) = self.containers.pluck();
+        t.0
+    }
+}
+
+struct Singleton<T>(OnceCell<T>);
+
+impl<T, Index, Parent, Conts> Resolver<T, Index, Singleton<T>> for ServiceProvider<Parent, Conts>
+where
+    Self: Resolver<T, Index, Transient>,
+    Conts: Selector<Singleton<T>, Index>,
+    T: Clone,
+{
+    fn resolve(self) -> T {
+        let s = self.containers.get();
+        match s.0.get() {
+            Some(t) => return t.clone(),
+            None => {
+                todo!()
+                // let t = self.resolve();
+                // s.0.get_or_init(|| t).clone()
+                // s.0.get_or_init(move || self.resolve())
+            }
+        }
+    }
+}
 
 impl<T, TRest, Infer, InferRest, Parent, Conts> GetDependencies<HCons<T, TRest>, (Infer, InferRest)>
     for ServiceProvider<Parent, Conts>
 where
     Self: GetDependencies<TRest, InferRest>,
-    <Self as GetDependencies<TRest, InferRest>>::Remainder: Resolver<T, Infer>,
+    <Self as GetDependencies<TRest, InferRest>>::Remainder: Resolver<T, Infer, Transient>,
     TRest: HList,
 {
     type Remainder = ();
