@@ -9,3 +9,5 @@ members = ["loso-inject-macros"]
 [dependencies]
 frunk = "0.4.4"
 teloc = "0.2.0"
+loso-inject-macros = { path = "loso-inject-macros" }
+serde = { version = "1", features = ["derive"] }

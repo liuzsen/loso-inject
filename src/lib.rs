@@ -5,8 +5,11 @@ use std::{
 
 use frunk::{
     HCons, HNil,
-    hlist::{HList, Plucker},
+    hlist::{HList, Plucker, Selector},
 };
+
+pub use loso_inject_macros::Inject;
+pub use loso_inject_macros::InjectSingleton;
 
 pub trait Inject<Context, Index>: Sized {
     type OutContext;
@@ -39,6 +42,19 @@ where
                 singletons: self.singletons,
             },
         )
+    }
+}
+
+impl<T, I, H> Selector<T, I> for TypeFactory<H>
+where
+    H: Selector<T, I>,
+{
+    fn get(&self) -> &T {
+        self.hlist.get()
+    }
+
+    fn get_mut(&mut self) -> &mut T {
+        self.hlist.get_mut()
     }
 }
 
@@ -81,6 +97,6 @@ impl<H> SingletonContainer for TypeFactory<H> {
     }
 
     fn add_singleton<T: 'static>(&mut self, t: T) {
-        self.singletons.insert(t.type_id(), Box::new(t));
+        let _ = self.singletons.insert(t.type_id(), Box::new(t));
     }
 }
