@@ -1,4 +1,4 @@
-# lolibaso-inject
+# loso-inject
 
 一个基于 Rust 类型系统的编译时依赖注入框架
 
@@ -13,7 +13,7 @@
 
 ```toml
 [dependencies]
-lolibaso-inject = "0.1.0"
+loso-inject = "0.1.0"
 ```
 
 ## 核心概念
@@ -80,7 +80,7 @@ let factory = TypeFactory::new().add_instance(config);
 最简单的使用方式，适用于标准的结构体：
 
 ```rust
-use lolibaso_inject::Inject;
+use loso_inject::Inject;
 
 #[derive(Inject)]
 struct UserService<L> {

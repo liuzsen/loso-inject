@@ -1,4 +1,4 @@
-use lolibaso_inject::{Inject, TypeFactory};
+use loso_inject::{Inject, TypeFactory};
 use loso_inject_macros::inject;
 
 fn main() {

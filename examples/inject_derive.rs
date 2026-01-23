@@ -9,7 +9,7 @@ mod domain {
 }
 
 mod service {
-    use lolibaso_inject::Inject;
+    use loso_inject::Inject;
 
     use super::domain::Config;
     use super::domain::Service;
@@ -65,7 +65,7 @@ mod service {
 mod infrastructure {
     use std::sync::{Arc, atomic::AtomicU32};
 
-    use lolibaso_inject::{Inject, InjectSingleton};
+    use loso_inject::{Inject, InjectSingleton};
 
     // 在同一个注入上下文中, 如果 ConsoleLogger 被多次依赖,则会生成多个实例
     #[derive(Inject)]
@@ -93,7 +93,7 @@ mod infrastructure {
 mod run {
     use std::sync::{Arc, atomic::AtomicU32};
 
-    use lolibaso_inject::{Inject, TypeFactory};
+    use loso_inject::{Inject, TypeFactory};
 
     use crate::domain::Service;
 

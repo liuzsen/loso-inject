@@ -277,11 +277,11 @@ impl InjectImplBlock {
                     non_default_index += 1;
 
                     let predicate: WherePredicate = parse_quote! {
-                        #param_ty: lolibaso_inject::Inject<#last_context, #index_param>
+                        #param_ty: loso_inject::Inject<#last_context, #index_param>
                     };
                     where_clause.predicates.push(predicate);
                     last_context = quote! {
-                        <#param_ty as lolibaso_inject::Inject<#last_context, #index_param>>::OutContext
+                        <#param_ty as loso_inject::Inject<#last_context, #index_param>>::OutContext
                     };
                     exprs.push(quote! {
                         let (#param_name, context) = <#param_ty>::inject(context);
@@ -304,7 +304,7 @@ impl InjectImplBlock {
             #original_impl
 
             const _: () = {
-                use lolibaso_inject::Inject;
+                use loso_inject::Inject;
 
                 impl #impl_generics Inject<#context_generic, #index_generic_tuple> for #type_name #ty_generics #where_clause {
                     type OutContext = #last_context;
@@ -368,7 +368,7 @@ impl InjectImplBlock {
 
         // Context must implement SingletonContainer
         let context_predicate: WherePredicate = parse_quote! {
-            __Context: lolibaso_inject::SingletonContainer
+            __Context: loso_inject::SingletonContainer
         };
         where_clause.predicates.push(context_predicate);
 
@@ -407,7 +407,7 @@ impl InjectImplBlock {
                     // For singleton injection, all non-default fields must be injected
                     // with OutContext = Context to maintain context type invariance
                     let predicate: WherePredicate = parse_quote! {
-                        #param_ty: lolibaso_inject::Inject<__Context, #index_param, OutContext = __Context>
+                        #param_ty: loso_inject::Inject<__Context, #index_param, OutContext = __Context>
                     };
                     where_clause.predicates.push(predicate);
 
@@ -433,7 +433,7 @@ impl InjectImplBlock {
             #original_impl
 
             const _: () = {
-                use lolibaso_inject::Inject;
+                use loso_inject::Inject;
 
                 impl #impl_generics Inject<__Context, #index_generic_tuple> for #type_name #ty_generics #where_clause {
                     type OutContext = __Context;

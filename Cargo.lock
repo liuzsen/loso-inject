@@ -74,7 +74,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lolibaso-inject"
+name = "loso-inject"
 version = "0.1.0"
 dependencies = [
  "frunk",
