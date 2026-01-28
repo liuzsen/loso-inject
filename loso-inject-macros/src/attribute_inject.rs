@@ -26,6 +26,7 @@ struct ConstructorParam {
 enum InjectParamKind {
     Default,
     Instance,
+    InstanceClone,
     Transient,
 }
 
@@ -68,11 +69,16 @@ fn parse_param(param: &syn::FnArg, generics: &Generics) -> ConstructorParam {
         }
     }
 
-    // Check for #[default] attribute
+    // Check for #[default] and #[instance_clone] attributes
     let has_default_attr = attrs.iter().any(|attr| attr.path().is_ident("default"));
+    let has_clone_attr = attrs.iter().any(|attr| {
+        attr.path().is_ident("instance_clone") || attr.path().is_ident("clone")
+    });
 
     let kind = if has_default_attr {
         InjectParamKind::Default
+    } else if has_clone_attr {
+        InjectParamKind::InstanceClone
     } else {
         // Check if parameter type contains impl's generic parameters
         let mut checker = GenericParamChecker {
@@ -184,6 +190,8 @@ impl InjectImplBlock {
                     // Remove attributes that are only for macro expansion
                     pat_type.attrs.retain(|attr| {
                         !attr.path().is_ident("default")
+                            && !attr.path().is_ident("instance_clone")
+                            && !attr.path().is_ident("clone")
                     });
                 }
             }
@@ -274,6 +282,19 @@ impl InjectImplBlock {
                     };
                     exprs.push(quote! {
                         let (#param_name, context) = frunk::hlist::Plucker::pluck(context);
+                    });
+                }
+                InjectParamKind::InstanceClone => {
+                    let index_param = &index_generics[non_default_index];
+                    non_default_index += 1;
+
+                    let predicate: WherePredicate = parse_quote! {
+                        #last_context: frunk::hlist::Selector<#param_ty, #index_param>
+                    };
+                    where_clause.predicates.push(predicate);
+                    // Note: last_context is NOT updated for Selector
+                    exprs.push(quote! {
+                        let #param_name = frunk::hlist::Selector::get(&context).clone();
                     });
                 }
                 InjectParamKind::Transient => {
@@ -393,6 +414,18 @@ impl InjectImplBlock {
                     });
                 }
                 InjectParamKind::Instance => {
+                    let index_param = &index_generics[non_default_index];
+                    non_default_index += 1;
+
+                    let predicate: WherePredicate = parse_quote! {
+                        __Context: frunk::hlist::Selector<#param_ty, #index_param>
+                    };
+                    where_clause.predicates.push(predicate);
+                    exprs.push(quote! {
+                        let #param_name = frunk::hlist::Selector::get(&context).clone();
+                    });
+                }
+                InjectParamKind::InstanceClone => {
                     let index_param = &index_generics[non_default_index];
                     non_default_index += 1;
 

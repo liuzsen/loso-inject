@@ -6,6 +6,9 @@ fn main() {
     let _a: AA<BB, u8> = factory.produce();
     let c: CC = TypeFactory::new().produce();
     assert_eq!(c.a, u8::default());
+
+    let d: DD = TypeFactory::new().add_instance(2_u8).produce();
+    assert_eq!(d.a, 2);
 }
 
 struct AA<B, D> {
@@ -34,6 +37,17 @@ struct CC {
 #[inject]
 impl CC {
     fn new(#[default] a: u8) -> Self {
+        Self { a }
+    }
+}
+
+struct DD {
+    a: u8,
+}
+
+#[inject]
+impl DD {
+    fn new(#[instance_clone] a: u8) -> Self {
         Self { a }
     }
 }

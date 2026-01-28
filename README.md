@@ -104,7 +104,7 @@ fn main() {
 
 ### 方式二：Attribute 宏
 
-适用于需要自定义构造函数的场景：
+如果你想自定义构造函数
 
 ```rust
 use loso_inject_macros::inject;

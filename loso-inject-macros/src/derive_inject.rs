@@ -21,6 +21,7 @@ pub struct InjectField {
 enum InjectFieldKind {
     Default,
     Instance,
+    InstanceClone,
     Transient,
 }
 
@@ -52,22 +53,33 @@ fn parse_field(field: &syn::Field, generics: &Generics) -> InjectField {
         }
     }
 
-    // Check for #[inject(default)] attribute
-    let has_default_attr = attrs.iter().any(|attr| {
-        attr.path().is_ident("inject")
-            && attr
-                .parse_nested_meta(|meta| {
-                    if meta.path.is_ident("default") {
-                        Ok(())
-                    } else {
-                        Err(syn::Error::new(meta.path.span(), "expected `default`"))
-                    }
-                })
-                .is_ok()
-    });
+    // Check for #[inject(default)] and #[inject(clone)] attributes
+    let mut has_default_attr = false;
+    let mut has_clone_attr = false;
+
+    for attr in attrs.iter() {
+        if attr.path().is_ident("inject") {
+            let _ = attr.parse_nested_meta(|meta| {
+                if meta.path.is_ident("default") {
+                    has_default_attr = true;
+                    Ok(())
+                } else if meta.path.is_ident("clone") {
+                    has_clone_attr = true;
+                    Ok(())
+                } else {
+                    Err(syn::Error::new(
+                        meta.path.span(),
+                        "expected `default` or `clone`",
+                    ))
+                }
+            });
+        }
+    }
 
     let kind = if has_default_attr {
         InjectFieldKind::Default
+    } else if has_clone_attr {
+        InjectFieldKind::InstanceClone
     } else {
         // Check if field type contains struct's generic parameters
         let mut checker = GenericParamChecker {
@@ -216,7 +228,7 @@ impl InjectStruct {
                         let #field_name = Default::default();
                     });
                 }
-                InjectFieldKind::Instance => {
+                InjectFieldKind::Instance | InjectFieldKind::InstanceClone => {
                     let index_param = &index_generics[index];
                     let predicate: WherePredicate = parse_quote! {
                         __Context: frunk::hlist::Selector<#field_ty, #index_param>
@@ -331,6 +343,7 @@ impl InjectStruct {
         let mut last_context = quote! {__Context};
         let mut exprs = Vec::new();
         let mut field_names = Vec::new();
+        let mut non_default_index = 0;
         for (index, field) in self.fields.iter().enumerate() {
             let field_ty = &field.ty;
             let field_name = field.name.clone().unwrap_or_else(|| {
@@ -344,7 +357,8 @@ impl InjectStruct {
                     });
                 }
                 InjectFieldKind::Instance => {
-                    let index_param = &index_generics[index];
+                    let index_param = &index_generics[non_default_index];
+                    non_default_index += 1;
                     let predicate: WherePredicate = parse_quote! {
                         #last_context: frunk::hlist::Plucker<#field_ty, #index_param>
                     };
@@ -356,8 +370,21 @@ impl InjectStruct {
                         let (#field_name, context) = frunk::hlist::Plucker::pluck(context);
                     });
                 }
+                InjectFieldKind::InstanceClone => {
+                    let index_param = &index_generics[non_default_index];
+                    non_default_index += 1;
+                    let predicate: WherePredicate = parse_quote! {
+                        #last_context: frunk::hlist::Selector<#field_ty, #index_param>
+                    };
+                    where_clause.predicates.push(predicate);
+                    // Note: last_context is NOT updated for Selector
+                    exprs.push(quote! {
+                        let #field_name = frunk::hlist::Selector::get(&context).clone();
+                    });
+                }
                 InjectFieldKind::Transient => {
-                    let index_param = &index_generics[index];
+                    let index_param = &index_generics[non_default_index];
+                    non_default_index += 1;
                     let predicate: WherePredicate = parse_quote! {
                         #field_ty: loso_inject::Inject<#last_context, #index_param>
                     };
