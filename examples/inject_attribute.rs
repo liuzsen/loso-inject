@@ -1,5 +1,5 @@
 use loso_inject::{Inject, TypeFactory};
-use loso_inject_macros::inject;
+use loso_inject_macros::{inject, inject_singleton};
 
 fn main() {
     let factory = TypeFactory::new();
@@ -41,13 +41,15 @@ impl CC {
     }
 }
 
+#[derive(Clone)]
 struct DD {
     a: u8,
 }
 
-#[inject]
+#[inject_singleton]
 impl DD {
     fn new(#[instance_clone] a: u8) -> Self {
         Self { a }
     }
 }
+

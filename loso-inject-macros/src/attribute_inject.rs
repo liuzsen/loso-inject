@@ -69,28 +69,42 @@ fn parse_param(param: &syn::FnArg, generics: &Generics) -> ConstructorParam {
         }
     }
 
-    // Check for #[default] and #[instance_clone] attributes
-    let has_default_attr = attrs.iter().any(|attr| attr.path().is_ident("default"));
-    let has_clone_attr = attrs.iter().any(|attr| {
-        attr.path().is_ident("instance_clone") || attr.path().is_ident("clone")
-    });
+    // Check for inject attributes using a clear pattern
+    let mut kind = None;
 
-    let kind = if has_default_attr {
-        InjectParamKind::Default
-    } else if has_clone_attr {
-        InjectParamKind::InstanceClone
-    } else {
-        // Check if parameter type contains impl's generic parameters
-        let mut checker = GenericParamChecker {
-            generic_params: &generic_params,
-            found_generic: false,
-        };
-        checker.visit_type(&param_ty);
+    for attr in attrs.iter() {
+        match attr.path().get_ident().map(|i| i.to_string()) {
+            Some(ident) if ident == "default" => {
+                kind = Some(InjectParamKind::Default);
+                break;
+            }
+            Some(ident) if ident == "instance_clone" => {
+                kind = Some(InjectParamKind::InstanceClone);
+                break;
+            }
+            Some(ident) if ident == "instance" => {
+                kind = Some(InjectParamKind::Instance);
+                break;
+            }
+            _ => continue,
+        }
+    }
 
-        if checker.found_generic {
-            InjectParamKind::Transient
-        } else {
-            InjectParamKind::Instance
+    let kind = match kind {
+        Some(k) => k,
+        None => {
+            // Check if parameter type contains impl's generic parameters
+            let mut checker = GenericParamChecker {
+                generic_params: &generic_params,
+                found_generic: false,
+            };
+            checker.visit_type(&param_ty);
+
+            if checker.found_generic {
+                InjectParamKind::Transient
+            } else {
+                InjectParamKind::Instance
+            }
         }
     };
 
@@ -191,7 +205,7 @@ impl InjectImplBlock {
                     pat_type.attrs.retain(|attr| {
                         !attr.path().is_ident("default")
                             && !attr.path().is_ident("instance_clone")
-                            && !attr.path().is_ident("clone")
+                            && !attr.path().is_ident("instance")
                     });
                 }
             }

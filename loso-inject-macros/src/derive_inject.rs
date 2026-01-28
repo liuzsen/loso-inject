@@ -53,45 +53,40 @@ fn parse_field(field: &syn::Field, generics: &Generics) -> InjectField {
         }
     }
 
-    // Check for #[inject(default)] and #[inject(clone)] attributes
-    let mut has_default_attr = false;
-    let mut has_clone_attr = false;
+    let mut filed_kind = None;
 
     for attr in attrs.iter() {
         if attr.path().is_ident("inject") {
             let _ = attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("default") {
-                    has_default_attr = true;
-                    Ok(())
-                } else if meta.path.is_ident("clone") {
-                    has_clone_attr = true;
-                    Ok(())
-                } else {
-                    Err(syn::Error::new(
-                        meta.path.span(),
-                        "expected `default` or `clone`",
-                    ))
+                let Some(ident) = meta.path.get_ident() else {
+                    abort!(attr, "expected identifier");
+                };
+                match &*ident.to_string() {
+                    "default" => filed_kind = Some(InjectFieldKind::Default),
+                    "instance_clone" => filed_kind = Some(InjectFieldKind::InstanceClone),
+                    "instance" => filed_kind = Some(InjectFieldKind::Instance),
+                    _ => abort!(attr, "expected `default`, `instance_clone`, or `instance`"),
                 }
+
+                Ok(())
             });
         }
     }
+    let kind = match filed_kind {
+        Some(v) => v,
+        None => {
+            // Check if field type contains struct's generic parameters
+            let mut checker = GenericParamChecker {
+                generic_params: &generic_params,
+                found_generic: false,
+            };
+            checker.visit_type(&field.ty);
 
-    let kind = if has_default_attr {
-        InjectFieldKind::Default
-    } else if has_clone_attr {
-        InjectFieldKind::InstanceClone
-    } else {
-        // Check if field type contains struct's generic parameters
-        let mut checker = GenericParamChecker {
-            generic_params: &generic_params,
-            found_generic: false,
-        };
-        checker.visit_type(&field.ty);
-
-        if checker.found_generic {
-            InjectFieldKind::Transient
-        } else {
-            InjectFieldKind::Instance
+            if checker.found_generic {
+                InjectFieldKind::Transient
+            } else {
+                InjectFieldKind::Instance
+            }
         }
     };
 

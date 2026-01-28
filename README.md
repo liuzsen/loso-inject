@@ -126,6 +126,26 @@ impl<B, D> AA<B, D> {
 }
 ```
 
+## 可用的字段属性
+- `#[inject(deault)]` 使用 Default::default() 生成
+- `#[inject(instance)]` 在注入上下中提取实例，在整个依赖树中只能出现一次，如果没有预先注入，会报错 （对于一个具体类型，不必添加这个属性）
+- `#[inject(instance_clone)]` 在注入上下文中获取实例，但不移除，可以被重复依赖，如果没有预先注入，会报错
+```
+#[derive(Inject)]
+struct AA {
+    #[inject(default)]
+    b: u8,
+}
+
+// 也可以使用 attr macro
+#[inject]
+impl AA {
+    fn new(#[default] b: u8) -> Self {
+        Self { b }
+    }
+}
+```
+
 
 ## 示例项目
 
