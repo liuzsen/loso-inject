@@ -68,19 +68,8 @@ fn parse_param(param: &syn::FnArg, generics: &Generics) -> ConstructorParam {
         }
     }
 
-    // Check for #[inject(default)] attribute
-    let has_default_attr = attrs.iter().any(|attr| {
-        attr.path().is_ident("inject")
-            && attr
-                .parse_nested_meta(|meta| {
-                    if meta.path.is_ident("default") {
-                        Ok(())
-                    } else {
-                        Err(syn::Error::new(meta.path.span(), "expected `default`"))
-                    }
-                })
-                .is_ok()
-    });
+    // Check for #[default] attribute
+    let has_default_attr = attrs.iter().any(|attr| attr.path().is_ident("default"));
 
     let kind = if has_default_attr {
         InjectParamKind::Default
@@ -185,6 +174,21 @@ impl InjectImplBlock {
             .map(|p| parse_param(p, &type_generics))
             .collect();
 
+        // Clean macro-specific attributes from the impl block
+        let mut clean_impl = item_impl.clone();
+
+        // The impl block has exactly one method (validated earlier)
+        if let Some(syn::ImplItem::Fn(method)) = clean_impl.items.first_mut() {
+            for input in &mut method.sig.inputs {
+                if let syn::FnArg::Typed(pat_type) = input {
+                    // Remove attributes that are only for macro expansion
+                    pat_type.attrs.retain(|attr| {
+                        !attr.path().is_ident("default")
+                    });
+                }
+            }
+        }
+
         Self {
             type_name,
             type_generics,
@@ -192,7 +196,7 @@ impl InjectImplBlock {
                 name: method.sig.ident.clone(),
                 params,
             },
-            original_impl: item_impl,
+            original_impl: clean_impl,
         }
     }
 }

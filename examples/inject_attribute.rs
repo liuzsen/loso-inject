@@ -4,6 +4,8 @@ use loso_inject_macros::inject;
 fn main() {
     let factory = TypeFactory::new();
     let _a: AA<BB, u8> = factory.produce();
+    let c: CC = TypeFactory::new().produce();
+    assert_eq!(c.a, u8::default());
 }
 
 struct AA<B, D> {
@@ -22,5 +24,16 @@ impl<B, D> AA<B, D> {
             _b: b,
             phantom: std::marker::PhantomData,
         }
+    }
+}
+
+struct CC {
+    a: u8,
+}
+
+#[inject]
+impl CC {
+    fn new(#[default] a: u8) -> Self {
+        Self { a }
     }
 }
