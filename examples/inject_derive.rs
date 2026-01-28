@@ -1,3 +1,7 @@
+// Copyright (c) 2025
+//
+// SPDX-License-Identifier: MIT
+
 mod domain {
     pub struct Config {
         pub is_production: bool,

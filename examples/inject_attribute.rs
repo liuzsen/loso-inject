@@ -1,3 +1,7 @@
+// Copyright (c) 2025
+//
+// SPDX-License-Identifier: MIT
+
 use loso_inject::{Inject, TypeFactory};
 use loso_inject_macros::{inject, inject_singleton};
 

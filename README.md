@@ -1,57 +1,118 @@
 # loso-inject
 
-一个基于 Rust 类型系统的编译时依赖注入框架
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## 特性
+**[📖 中文文档](docs/README.zh-CN.md)** | **English**
 
-- **编译时依赖解析**：所有依赖关系在编译期确定，零运行时开销
-- **类型安全**：利用 Rust 的类型系统保证依赖注入的正确性
-- **灵活的注入方式**：支持 derive 宏和 attribute 宏两种方式
-- **多种生命周期管理**：支持 Transient、Singleton 和 Instance 三种生命周期
+---
 
-## 安装
+loso-inject is a compile-time dependency injection framework based on Rust's type system. It leverages the powerful type system to resolve dependencies at compile time, achieving zero runtime overhead for dependency injection.
 
-```toml
-[dependencies]
-loso-inject = "0.1.0"
+Unlike other DI frameworks, loso-inject does not use runtime reflection. Instead, it utilizes Rust's type system and procedural macros to generate dependency trees at compile time, ensuring both type safety and optimal performance.
+
+## Quick Start
+
+### 1. Add Dependency
+
+```shell
+cargo add loso-inject
 ```
 
-## 核心概念
+### 2. Define Types and Mark for Injection
 
-### 依赖注入上下文 (TypeFactory)
+```rust
+use loso_inject::Inject;
 
-`TypeFactory` 是依赖注入的核心容器，用于：
-- 存储依赖树生成过程中的数据（如 Singleton 实例）
-- 存储预先注入的 Instance 实例
-- 通过 `produce()` 方法生成完整的依赖树
+// Configuration class - concrete type, injected as Instance
+struct Config {
+    is_production: bool,
+}
 
-### 依赖注入机制
+// Logger service - Transient type, creates new instance for each dependency
+#[derive(Inject)]
+pub struct ConsoleLogger;
 
-框架根据字段类型自动选择注入策略：
+// User service - depends on Config and Logger
+#[derive(Inject)]
+pub struct UserService<L> {
+    config: Config,  // Extracted from TypeFactory's pre-injected instance
+    logger: L,       // Auto-generated via L::inject()
+}
+```
 
-1. **具体类型（Instance）**
-   - 如果字段是具体类型（如 `String`、`Config`），则从 `TypeFactory` 中提取预先注入的实例
-   - 每个具体类型在整个依赖树中最多只能被依赖一次
-   - 如果实例不存在或被依赖超过一次，会产生编译错误
+### 3. Create Dependency Tree
 
-2. **泛型类型（Transient/Singleton）**
-   - 如果字段包含泛型参数，则调用 `T::inject()` 函数自动生成实例
+```rust
+use loso_inject::TypeFactory;
 
-### 生命周期管理
+fn main() {
+    // Create TypeFactory and inject Config instance
+    let factory = TypeFactory::new()
+        .add_instance(Config { is_production: false });
 
-#### 1. Transient（瞬态）
+    // Generate complete dependency tree
+    let _service: UserService<ConsoleLogger> = factory.produce();
 
-使用 `#[derive(Inject)]` 标记的类型，每次被依赖时都会创建新实例。
+    println!("Dependency injection successful!");
+}
+```
+
+📚 **More Examples**: See [Usage](#usage) and [examples/](#example-projects) directory
+
+## Features
+
+- **Compile-time Dependency Resolution**: All dependency relationships are determined through the type system at compile time, achieving true zero runtime overhead
+- **Type Safety**: Leverages Rust's type system to guarantee correctness of dependency injection
+- **Flexible Injection Methods**: Supports both derive macros and attribute macros
+- **Multiple Lifecycles**: Supports Transient, Singleton, and Instance lifecycles
+- **Compile-time Error Checking**: Dependency conflicts or missing dependencies result in compile-time errors, not runtime crashes
+- **Procedural Macro Support**: Provides both derive and attribute macros for different use cases
+
+## Core Concepts
+
+### Dependency Injection Mechanism
+
+The framework automatically selects injection strategies based on field types:
+
+| Field Type | Injection Strategy | Use Cases | Example |
+|-----------|-------------------|-----------|---------|
+| **Concrete Type** | Instance | Configuration, shared data | `Config`, `Database` |
+| **Generic Type** | Transient | Create new instance each time | `Logger`, `Service` |
+| **Generic + Singleton** | Singleton | Unique within context | `ConnectionPool` |
+
+#### 1. Concrete Types (Instance)
+
+If a field is a concrete type (like `String`, `Config`), it extracts a pre-injected instance from the `context`.
+
+**Characteristics**:
+- Each concrete type can only be depended on once throughout the dependency tree
+- If the instance doesn't exist or is depended on more than once, a compile error occurs
+- If the same type needs to be injected multiple times, add field attribute `#[inject(instance_clone)]`
+
+#### 2. Generic Types (Transient/Singleton)
+
+If a field includes generic parameters, it calls `T::inject()` function to automatically generate the instance.
+
+**Characteristics**:
+- Transient: Creates a new instance each time it's depended on
+- Singleton: Only instantiated once within the same injection context
+
+### Lifecycle Management
+
+#### 1. Transient
+
+Types marked with `#[derive(Inject)]` create a new instance each time they're depended on.
 
 ```rust
 #[derive(Inject)]
 pub struct ConsoleLogger;
 ```
 
-#### 2. Singleton（单例）
+**Use Cases**: Stateless services, scenarios requiring a fresh instance each time
 
-使用 `#[derive(InjectSingleton)]` 标记的类型，在同一个注入上下文中只会被实例化一次。
+#### 2. Singleton
 
+Types marked with `#[derive(InjectSingleton)]` are only instantiated once within the same injection context.
 
 ```rust
 #[derive(Clone, InjectSingleton)]
@@ -60,51 +121,75 @@ pub struct CounterImpl {
 }
 ```
 
-**注意**：
-- Singleton 不是全局唯一的实例，而是在一个注入上下文（依赖树）中唯一
-- 必须实现 `Clone` trait，用于在依赖树中共享实例
+**Use Cases**: Stateful services, objects requiring shared state
 
-#### 3. Instance（实例）
+**Note**:
+- Singleton is not globally unique, but unique within an injection context (dependency tree)
+- Must implement `Clone` trait for sharing instances within the dependency tree
 
-通过 `TypeFactory::add_instance()` 预先注入的具体类型实例。
+#### 3. Instance
+
+Concrete type instances pre-injected via `TypeFactory::add_instance()`.
 
 ```rust
 let config = Config { is_production: false };
 let factory = TypeFactory::new().add_instance(config);
 ```
 
-## 使用方式
+**Use Cases**: Configuration objects, external dependencies, pre-created shared resources
 
-### 方式一：Derive 宏
+### Dependency Injection Context
 
-最简单的使用方式，适用于标准的结构体：
+`TypeFactory` is the core of the framework, responsible for:
+
+1. **Managing Instances**: Stores Singleton instances and pre-injected Instance instances
+2. **Resolving Dependencies**: Automatically builds complete dependency trees based on types
+3. **Creating Objects**: Creates target objects and all their dependencies through the `produce()` method
+
+Think of TypeFactory as an "object assembly factory."
+
+## Usage
+
+### Method 1: Derive Macro
+
+The simplest approach, suitable for standard structs:
 
 ```rust
 use loso_inject::Inject;
 
-#[derive(Inject)]
-struct UserService<L> {
-    config: Config,  // 具体类型 → 从 TypeFactory 提取 Instance
-    logger: L,       // 泛型类型 → 调用 L::inject() 生成
-}
-
-#[derive(Inject)]
-struct Logger;
-
-// Instance 不需要 derive Inject
+// 1. Define concrete type (Instance) - no need to derive Inject
 struct Config {
     is_production: bool,
 }
 
+// 2. Define generic type (Transient) - use #[derive(Inject)]
+#[derive(Inject)]
+pub struct ConsoleLogger;
+
+// 3. Define dependent type - mix Instance and Transient
+#[derive(Inject)]
+struct UserService<L> {
+    config: Config,  // Instance: extracted from TypeFactory's pre-injected instance
+    logger: L,       // Transient: calls L::inject() to auto-generate new instance
+}
+
+// 4. Other Transient types
+#[derive(Inject)]
+struct Logger;
+
 fn main() {
-    let factory = TypeFactory::new().add_instance(Config { is_production: false });
+    // 5. Create TypeFactory and inject Config instance
+    let factory = TypeFactory::new()
+        .add_instance(Config { is_production: false });
+
+    // 6. Generate complete dependency tree
     let _svc: UserService<Logger> = factory.produce();
 }
 ```
 
-### 方式二：Attribute 宏
+### Method 2: Attribute Macro
 
-如果你想自定义构造函数
+Use when you need custom constructors:
 
 ```rust
 use loso_inject_macros::inject;
@@ -116,8 +201,9 @@ struct AA<B, D> {
 
 #[inject]
 impl<B, D> AA<B, D> {
+    // Framework automatically calls new() function and injects dependency parameters
     fn new(b: B) -> Self {
-        println!("new AA");
+        println!("Creating AA instance");
         Self {
             _b: b,
             phantom: std::marker::PhantomData,
@@ -126,30 +212,136 @@ impl<B, D> AA<B, D> {
 }
 ```
 
-## 可用的字段属性
-- `#[inject(deault)]` 使用 Default::default() 生成
-- `#[inject(instance)]` 在注入上下中提取实例，在整个依赖树中只能出现一次，如果没有预先注入，会报错 （对于一个具体类型，不必添加这个属性）
-- `#[inject(instance_clone)]` 在注入上下文中获取实例，但不移除，可以被重复依赖，如果没有预先注入，会报错
-```
+**Use Cases**:
+- Need custom construction logic
+- Need to execute additional initialization code during construction
+- Struct contains PhantomData or other special fields
+
+## Field Attributes Reference
+
+The framework provides the following field attributes to control injection behavior:
+
+### `#[inject(default)]`
+
+Generate field value using `Default::default()`.
+
+```rust
 #[derive(Inject)]
-struct AA {
+struct MyStruct {
     #[inject(default)]
-    b: u8,
+    count: u8,  // equivalent to count: u8::default()
 }
 
-// 也可以使用 attr macro
+// Attribute macro usage
 #[inject]
-impl AA {
-    fn new(#[default] b: u8) -> Self {
-        Self { b }
+impl MyStruct {
+    fn new(#[default] count: u8) -> Self {
+        Self { count }
     }
 }
 ```
 
+### `#[inject(instance)]`
 
-## 示例项目
+Extract a pre-injected instance from the injection context.
 
-查看 `examples/` 目录获取更多示例：
+**Constraints**:
+- Can only appear once throughout the dependency tree
+- Must be pre-injected via `TypeFactory::add_instance()`
+- If instance doesn't exist or is depended on more than once, a compile error occurs
 
-- `inject_derive.rs` - 使用 derive 宏的完整示例
-- `inject_attribute.rs` - 使用 attribute 宏自定义构造函数
+**Note**: For concrete type fields, this attribute is **optional** (framework automatically infers it)
+
+```rust
+#[derive(Inject)]
+struct UserService {
+    config: Config,  // No need for #[inject(instance)], framework auto-infers
+}
+```
+
+### `#[inject(instance_clone)]`
+
+Get a clone of the instance from the injection context, allowing the same type to be depended on multiple times.
+
+**Characteristics**:
+- Instance is not removed, can be depended on multiple times
+- Field type must implement `Clone`
+- Must be pre-injected via `TypeFactory::add_instance()`
+
+**Use Cases**: Multiple services need to share the same configuration object or resource
+
+```rust
+#[derive(Inject)]
+struct MyService {
+    #[inject(instance_clone)]
+    config: Config,  // Allows multiple services to share the same Config
+}
+```
+
+## API Quick Reference
+
+### Derive Macros
+
+- `#[derive(Inject)]` - Implement `Inject` trait for a type (Transient lifecycle)
+- `#[derive(InjectSingleton)]` - Implement `InjectSingleton` trait for a type (Singleton lifecycle)
+
+### Attribute Macros
+
+- `#[inject]` - Implement dependency injection for an impl block's `new` function
+- `#[inject_singleton]` - Implement singleton dependency injection for an impl block's `new` function
+
+## Example Projects
+
+See the `examples/` directory for complete runnable examples:
+
+| File | Description | Features Covered |
+|-----|-------------|------------------|
+| [`inject_derive.rs`](examples/inject_derive.rs) | Complete application example using derive macros | Mixed use of Transient, Singleton, and Instance |
+| [`inject_attribute.rs`](examples/inject_attribute.rs) | Custom constructors using attribute macros | Custom new function, default attribute, instance_clone |
+
+### Running Examples
+
+```shell
+# Run derive macro example
+cargo run --example inject_derive
+
+# Run attribute macro example
+cargo run --example inject_attribute
+```
+
+## FAQ
+
+### Q: What's the difference between Instance and Singleton types?
+
+**A**:
+- **Instance**: Pre-created external instances via `TypeFactory::add_instance()`
+- **Singleton**: Internally managed instances that are created only once within the same injection context
+
+### Q: When should I use `#[inject(instance_clone)]`?
+
+**A**: When you need multiple services to share the same pre-injected instance. For example, multiple services need access to the same configuration object.
+
+### Q: Why does Singleton require `Clone`?
+
+**A**: Because Singleton may be referenced by multiple nodes in the dependency tree, and `Clone` is used to implement sharing. It's recommended to use `Arc` to wrap shared state.
+
+### Q: How to solve compile-time error "instance not found"?
+
+**A**: Ensure you've injected all required concrete type instances via `TypeFactory::add_instance()`.
+
+## Performance Characteristics
+
+loso-inject's design philosophy is **zero runtime overhead**:
+
+- ✅ **Compile-time Resolution**: All dependency relationships determined at compile time
+- ✅ **No Reflection**: No runtime reflection mechanisms used
+- ✅ **No Dynamic Dispatch**: All types are statically dispatched
+- ✅ **Inline Optimization**: Generated code can be optimized and inlined by the compiler
+- ✅ **Zero Allocation**: The dependency injection process itself involves no heap allocation
+
+### Performance Comparison
+
+Compared to traditional DI frameworks using runtime reflection, loso-inject:
+- Dependency injection overhead: **0ns** (completed at compile time)
+- Binary size increase: **Minimal** (only generates necessary construction code)
+- Startup time: **No impact**

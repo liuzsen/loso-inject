@@ -1,3 +1,7 @@
+// Copyright (c) 2025
+//
+// SPDX-License-Identifier: MIT
+
 use proc_macro_error::abort;
 use quote::quote;
 use syn::{

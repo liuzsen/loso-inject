@@ -1,3 +1,7 @@
+// Copyright (c) 2025
+//
+// SPDX-License-Identifier: MIT
+
 use std::{
     any::{Any, TypeId},
     collections::HashMap,
